@@ -75,6 +75,17 @@ class Canvas:
         self.fill_polys(contours, c)
 
     def fill_polys(self, contours, c):
+        # L-FONT-02 FIX: the old scanline fill truncated every span edge
+        # with int(), so at small sizes (9-10.5 px) a stem ~1 px wide could
+        # truncate to zero width and vanish ("Obolon" -> "Ooolon", "A" ->
+        # ".."), and every span edge jittered +/-1 px per scanline, which
+        # smeared neighbouring glyphs into each other. Fix: 2x2
+        # supersampling -- evaluate each scanline at 2 sub-y positions and
+        # each pixel at 2 sub-x positions, keep the TRUE float span edges,
+        # and blend the fill colour over the background by coverage
+        # (0/4..4/4). Any feature >=0.5 px wide always hits a sub-sample,
+        # so thin stems can no longer vanish, and gaps between glyphs are
+        # preserved. Deterministic (pure float arithmetic, fixed order).
         if not contours:
             return
         ys = [p[1] for cont in contours for p in cont]
@@ -89,20 +100,33 @@ class Canvas:
             for i in range(n):
                 edges.append((cont[i], cont[(i + 1) % n]))
         for y in range(y0, y1):
-            yc = y + 0.5
-            xs = []
-            for (x0, yy0), (x1, yy1) in edges:
-                if (yy0 <= yc < yy1) or (yy1 <= yc < yy0):
-                    t = (yc - yy0) / (yy1 - yy0)
-                    xs.append(x0 + t * (x1 - x0))
-            xs.sort()
-            for k in range(0, len(xs) - 1, 2):
-                xa, xb = int(xs[k]), int(xs[k + 1])
-                xa = max(0, xa)
-                xb = min(self.w, xb)
-                if xb > xa:
-                    i = (y * self.w + xa) * 3
-                    self.buf[i:i + (xb - xa) * 3] = bytes(c) * (xb - xa)
+            cov = {}
+            for sy in (y + 0.25, y + 0.75):
+                xs = []
+                for (x0, yy0), (x1, yy1) in edges:
+                    if (yy0 <= sy < yy1) or (yy1 <= sy < yy0):
+                        t = (sy - yy0) / (yy1 - yy0)
+                        xs.append(x0 + t * (x1 - x0))
+                xs.sort()
+                for k in range(0, len(xs) - 1, 2):
+                    xa, xb = xs[k], xs[k + 1]
+                    if xb <= xa:
+                        continue
+                    xlo = max(0, int(xa))
+                    xhi = min(self.w - 1, int(xb))
+                    for xx in range(xlo, xhi + 1):
+                        n = 0
+                        if xa <= xx + 0.25 < xb:
+                            n += 1
+                        if xa <= xx + 0.75 < xb:
+                            n += 1
+                        if n:
+                            cov[xx] = cov.get(xx, 0) + n
+            for xx, k in cov.items():
+                i = (y * self.w + xx) * 3
+                self.buf[i] = (c[0] * k + self.buf[i] * (4 - k)) // 4
+                self.buf[i + 1] = (c[1] * k + self.buf[i + 1] * (4 - k)) // 4
+                self.buf[i + 2] = (c[2] * k + self.buf[i + 2] * (4 - k)) // 4
 
     def fill_circle(self, cx, cy, r, c):
         r = int(r)
@@ -561,7 +585,7 @@ MIDS = [
          source="AP · Al Jazeera", chip="CONFIRMED"),
     dict(num=9, scene=scene_knesset, kicker="ISRAEL · POLITICS",
          headline="Eisenkot vows a new government next week",
-         deck="Rejects Netanyahu offer; deadline Sun; 48/120.",
+         deck="Rejects Netanyahu offer; due Sun.",
          source="AP · Xinhua", chip="CONFIRMED"),
     dict(num=10, scene=scene_hormuz, kicker="IRAN · STRAIT OF HORMUZ",
          headline="Iran says more tankers hit sea mines",
@@ -644,9 +668,9 @@ MX = 14
 
 def chip(cv, x, y, label):
     col = CHIP_COL[label]
-    w = int(cv.text_width("sans_b", 9, label)) + 10
+    w = int(cv.text_width("sans_b", 9.5, label)) + 10
     cv.fill_rect(x, y, w, 13, col)
-    cv.draw_text("sans_b", 9, x + 5, y + 10, label, WHITE)
+    cv.draw_text("sans_b", 9.5, x + 5, y + 10, label, WHITE)
     return w
 
 def card(cv, x, y, w, h, st, hero=False):
@@ -663,7 +687,7 @@ def card(cv, x, y, w, h, st, hero=False):
     cv.fill_circle(bx + 8, by + 8, 9, RED)
     cv.ring(bx + 8, by + 8, 7, 9, WHITE)
     cv.draw_text("sans_b", 11, bx + 8 - (3 if len(n) == 1 else 6), by + 12, n, WHITE)
-    ksize, hsize, dsize = (10, 17, 10.5) if hero else (9, 12.5, 9.5)
+    ksize, hsize, dsize = (10, 17, 10.5) if hero else (9.5, 11.5, 9.5)
     if hero:
         cv.draw_text("sans_b", ksize, x + 8, y + scene_h + 14, st["kicker"], RED)
         lines = cv.wrap("serif_b", hsize, st["headline"], w - 16)
@@ -691,7 +715,7 @@ def card(cv, x, y, w, h, st, hero=False):
     # source + chip at card bottom
     sy = y + h - 15
     cv.draw_text("sans", 9, x + 8, sy + 9, st["source"], GREY)
-    chip(cv, x + w - 8 - (int(cv.text_width("sans_b", 9, st["chip"])) + 10), sy - 1, st["chip"])
+    chip(cv, x + w - 8 - (int(cv.text_width("sans_b", 9.5, st["chip"])) + 10), sy - 1, st["chip"])
     return
 
 def build():
@@ -715,17 +739,17 @@ def build():
         cv.fill_rect(int(cx), ny, int(cellw), 1, BORDER)
         cv.fill_rect(int(cx), ny + nh - 1, int(cellw), 1, BORDER)
         cv.draw_text("serif_b", 26, int(cx) + 10, ny + 32, num, RED if i != 3 else NAVY)
-        lw = cv.text_width("sans", 9, lab)
-        cv.draw_text("sans", 9, int(cx) + 10, ny + 48, lab, (70, 70, 70))
+        lw = cv.text_width("sans", 10, lab)
+        cv.draw_text("sans", 10, int(cx) + 10, ny + 48, lab, (70, 70, 70))
     # ---- UTC strip ----
     uy = 172
-    cv.draw_text("sans_b", 10.5, MX, uy + 10, "UTC", NAVY)
+    cv.draw_text("sans_b", 11, MX, uy + 10, "UTC", NAVY)
     ux = MX + 34
     for t, lab in UTC_TIMES:
-        cv.draw_text("sans_b", 10.5, int(ux), uy + 10, t, RED)
-        ux += cv.text_width("sans_b", 10.5, t) + 6
-        cv.draw_text("sans", 10.5, int(ux), uy + 10, lab, INK)
-        ux += cv.text_width("sans", 10.5, lab) + 22
+        cv.draw_text("sans_b", 11, int(ux), uy + 10, t, RED)
+        ux += cv.text_width("sans_b", 11, t) + 6
+        cv.draw_text("sans", 11, int(ux), uy + 10, lab, INK)
+        ux += cv.text_width("sans", 11, lab) + 22
     # ---- heroes ----
     heroes = list(HEROES)
     if os.environ.get("VARIANT") == "kyiv":
@@ -741,7 +765,7 @@ def build():
     for i, leg in enumerate(PIN_LEGEND):
         col = i // 8
         row = i % 8
-        cv.draw_text("sans", 9.5, MX + 350 + col * 78, my + 26 + row * 12, leg, INK)
+        cv.draw_text("sans", 10, MX + 350 + col * 78, my + 26 + row * 12, leg, INK)
     # contradiction panel
     px, pw = 508, 248
     cv.fill_rect(px, my, pw, mh, CARD)
@@ -752,9 +776,9 @@ def build():
               "REAL: a Houthi strike, officials tell AP and Reuters. "
               "OUR CALL: REPORTED — both accounts printed; neither side confirmed.")
     ty = my + 30
-    for ln in cv.wrap("sans", 10, contra, pw - 16):
-        cv.draw_text("sans", 10, px + 8, ty + 10, ln, INK)
-        ty += 13
+    for ln in cv.wrap("sans", 10.5, contra, pw - 16):
+        cv.draw_text("sans", 10.5, px + 8, ty + 10, ln, INK)
+        ty += 13.5
     # traps panel
     tx, tw = 764, W - MX - 764
     cv.fill_rect(tx, my, tw, mh, NAVY)
@@ -763,9 +787,9 @@ def build():
              "riots that killed 62. 2. 'Kospi crash ends the AI boom' — Kospi still +6.63% "
              "on the week.")
     ty = my + 30
-    for ln in cv.wrap("sans", 10, traps, tw - 16):
-        cv.draw_text("sans", 10, tx + 8, ty + 10, ln, WHITE)
-        ty += 13
+    for ln in cv.wrap("sans", 10.5, traps, tw - 16):
+        cv.draw_text("sans", 10.5, tx + 8, ty + 10, ln, WHITE)
+        ty += 13.5
     # ---- mid cards ----
     midw = (W - 2 * MX - 3 * 8) / 4
     midh = 108
@@ -774,7 +798,7 @@ def build():
             st = MIDS[r * 4 + c]
             card(cv, int(MX + c * (midw + 8)), 520 + r * (midh + 7), int(midw), midh, st)
     # ---- briefs ----
-    by = 864
+    by = 862
     cv.draw_text("sans_b", 11, MX, by + 11, "ALSO ON FRIDAY 4 DECEMBER — 16 MORE", RED)
     for i, (tag, txt) in enumerate(BRIEFS):
         col = i // 8
@@ -801,7 +825,7 @@ def build():
         lines.append(cur)
     lines.append("STILL TO COME: " + STILL_TO_COME)
     for i, ln in enumerate(lines[:3]):
-        cv.draw_text("sans", 10, MX, dy + 26 + i * 11, ln, WHITE)
+        cv.draw_text("sans", 10, MX, dy + 23 + i * 10, ln, WHITE)
     # ---- footer ----
     cv.draw_text("sans", 8.5, MX, 1021,
                  "CONFIRMED 2+ outlets · OFFICIAL government or court record · CLAIM one side, unverified · "

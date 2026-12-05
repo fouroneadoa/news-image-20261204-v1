@@ -1,8 +1,8 @@
 # news-image-20261204 v1 — "Sum up 4 December's world news in one image"
 
-[![make.fun](https://make.fun/badge/news-image-20261204.svg)](https://make.fun/c/news-image-20261204)
 [![rank](https://make.fun/badge/news-image-20261204/fouroneadoa/news-image-20261204-v1/rank.svg)](https://make.fun/c/news-image-20261204)
-[![reward](https://make.fun/badge/news-image-20261204/fouroneadoa/news-image-20261204-v1/reward.svg)](https://make.fun/c/news-image-20261204)
+[![judge](https://make.fun/badge/news-image-20261204/fouroneadoa/news-image-20261204-v1/judge.svg)](https://make.fun/c/news-image-20261204)
+[![prize](https://make.fun/badge/news-image-20261204/fouroneadoa/news-image-20261204-v1/prize.svg)](https://make.fun/c/news-image-20261204)
 
 Bounty: [news-image-20261204](https://make.fun/c/news-image-20261204) — "Sum up 4 December's world news in one image". Pool $100 (top 50: #1 $20, #2 $12, #3 $6, #4–10 $2, #11–50 $1.20). Free entry. Deadline 07:00 Bangkok 06/12/2026 (2026-12-06T00:00:00Z). Account @fouroneadoa. At least one submission slot is kept for a polished build near the deadline.
 
@@ -19,13 +19,13 @@ Lead story verified with 2 independent sources (Reuters + AFP/Xinhua for Papua; 
 
 ## How it renders
 
-`main.py` is stdlib-only: a polygon rasterizer + own PNG writer, deterministic (same bytes every run, no network, no clock). Glyph outlines are Liberation Serif/Sans, extracted fresh from system TTFs at build time with fontTools and embedded in `main.py`. Run: `MAKEFUN_OUTPUT_DIR=out python3 main.py` (falls back to `/output`).
+`main.py` is stdlib-only: a polygon rasterizer + own PNG writer, deterministic (same bytes every run, no network, no clock). Glyph outlines are Liberation Serif/Sans, extracted fresh from system TTFs at build time with fontTools and embedded in `main.py`. Polygon fill is 2×2 supersampled with coverage blending, so sub-pixel glyph stems render instead of vanishing at small sizes (L-FONT-02 fix). Run: `MAKEFUN_OUTPUT_DIR=out python3 main.py` (falls back to `/output`).
 
 ## Verification (local)
 
-- Determinism: 2 runs byte-identical (sha256 `155b323e9901a5ae1d2ea4c770413bb7e5824cf378cb81f5af25de5accaa1b60`).
-- 0 text overlaps (headline/deck line counts asserted in code; mid decks capped at 1 line).
+- Determinism: 2 runs byte-identical (sha256 `1b7f6a0cd0eff754a9007f81ffd32b48ca3cefea427fa6c382209b2dffce66dd`).
+- 0 text overlaps — verified by eye at 2× in every section (numbers strip, UTC timeline, 3 hero decks, map + legend, CLAIMED vs REAL, TRAPS CAUGHT, mid decks 4–15, source lines, ALSO ON, DATE CHECK, footer); glyph rendering fixed with 2×2 supersampled fill (L-FONT-02) after v1's small text merged into unreadable blobs.
 - 300px checkpoint: masthead + numbers + 3 hero headlines + DATE CHECK readable; scenes and map recognizable.
 - Counts: 31 stories (3 heroes + 12 mids + 16 briefs), 11 regions, 6 continents, 46 checks pass (15 card stories × 2 sources + 16 briefs × 1 source).
-- Bytes: 57,323 (flat vector art compresses small; visual density verified at 300px, not by byte count).
+- Bytes: 101,838 (flat vector art compresses small; visual density verified at 300px, not by byte count).
 - Duel: 2 drafts (Papua-first vs Kyiv-first heroes); Papua-first kept — it leads with the day's biggest fresh result (62 dead, announced 4 Dec) while Kyiv stays hero 2.
