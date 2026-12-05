@@ -1,6 +1,8 @@
 # news-image-20261204 v1 — "Sum up 4 December's world news in one image"
 
+[![make.fun · news-image-20261204](https://make.fun/badge/news-image-20261204.svg)](https://make.fun/bounty/news-image-20261204?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261204)
 [![rank](https://make.fun/badge/news-image-20261204/fouroneadoa/news-image-20261204-v1/rank.svg)](https://make.fun/c/news-image-20261204)
+[![reward](https://make.fun/badge/news-image-20261204/fouroneadoa/news-image-20261204-v1/reward.svg)](https://make.fun/bounty/news-image-20261204?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261204)
 [![judge](https://make.fun/badge/news-image-20261204/fouroneadoa/news-image-20261204-v1/judge.svg)](https://make.fun/c/news-image-20261204)
 [![prize](https://make.fun/badge/news-image-20261204/fouroneadoa/news-image-20261204-v1/prize.svg)](https://make.fun/c/news-image-20261204)
 
